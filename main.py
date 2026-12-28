@@ -1,18 +1,11 @@
 #!/usr/bin/env python3
-"""
-Matchday Digest Bot
-- Morning: today's fixtures
-- Evening: today's results
-- Optional: standings snapshot
-
-KickoffAPI · multi-league · runs anywhere
-"""
+"""Matchday Digest: morning fixtures + evening results (+ standings)."""
 from __future__ import annotations
 
 import os
 import sys
 import time
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from typing import Any
 
 import requests
@@ -20,10 +13,7 @@ import requests
 KICKOFF_API_KEY = os.getenv("KICKOFF_API_KEY", "").strip()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHANNELS = [c.strip() for c in os.getenv("TELEGRAM_CHANNELS", "").split(",") if c.strip()]
-
-# Comma-separated league ids (39=PL, 140=La Liga, 78=Bundesliga, 135=Serie A, 61=Ligue1, 2=UCL)
 LEAGUE_IDS = [x.strip() for x in os.getenv("LEAGUE_IDS", "39").split(",") if x.strip()]
-
 MORNING_HOUR_UTC = int(os.getenv("MORNING_HOUR_UTC", "7"))
 EVENING_HOUR_UTC = int(os.getenv("EVENING_HOUR_UTC", "22"))
 SEND_STANDINGS = os.getenv("SEND_STANDINGS", "1").strip() in ("1", "true", "yes")
@@ -100,7 +90,6 @@ def fmt_fx(fx: dict[str, Any]) -> str:
     hs, aws = score.get("home"), score.get("away")
     if st in ("FT", "AET", "PEN") or (hs is not None and aws is not None and st not in ("NS", "TBD")):
         return f"{home} {hs}–{aws} {away}"
-    # kickoff time
     date = fx.get("date") or ""
     try:
         dt = datetime.fromisoformat(date.replace("Z", "+00:00"))
@@ -170,7 +159,7 @@ def main() -> None:
     print("=" * 50)
     print("📅 Matchday Digest Bot")
     print(f"Leagues: {LEAGUE_IDS}")
-    print(f"Morning UTC hour: {MORNING_HOUR_UTC} | Evening: {EVENING_HOUR_UTC}")
+    print(f"Morning UTC >= {MORNING_HOUR_UTC} | Evening >= {EVENING_HOUR_UTC}")
     print("=" * 50)
     if not KICKOFF_API_KEY or not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHANNELS:
         print("❌ Need KICKOFF_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHANNELS")
@@ -180,11 +169,12 @@ def main() -> None:
         try:
             now = utc_now()
             day = now.strftime("%Y-%m-%d")
-            if now.hour == MORNING_HOUR_UTC and _sent_morning != day:
+            # Fire once per day after the configured hour (not only during that hour)
+            if now.hour >= MORNING_HOUR_UTC and _sent_morning != day:
                 log("Sending morning fixtures")
                 send_morning(day)
                 _sent_morning = day
-            if now.hour == EVENING_HOUR_UTC and _sent_evening != day:
+            if now.hour >= EVENING_HOUR_UTC and _sent_evening != day:
                 log("Sending evening results")
                 send_evening(day)
                 _sent_evening = day
